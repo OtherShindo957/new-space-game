@@ -236,6 +236,139 @@
           font-size: 5vw;
         }
       }
+
+      #full {
+        font-size: 16px;
+        min-width: 32px;
+      }
+      #loadout {
+        display: flex;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+      #loadout select,
+      #level {
+        font-size: inherit;
+        max-width: 100%;
+        padding: 6px;
+      }
+      #loadout select {
+        color: #8dffeb;
+      }
+      #learn {
+        color: #ffd083;
+      }
+      article h1 {
+        font-size: min(7vw, 7vh, 70px);
+      }
+      article nav button {
+        padding: 0.64em 0.85em;
+      }
+      article {
+        gap: 2%;
+      }
+      :fullscreen body,
+      .immersive body {
+        background: #030818;
+      }
+      .immersive main,
+      :fullscreen main {
+        width: min(100vw, calc((100dvh - 68px) * 1.333));
+      }
+      .immersive main.wide,
+      :fullscreen main.wide {
+        width: min(100vw, calc((100dvh - 68px) * 1.777));
+      }
+      .immersive header,
+      :fullscreen header {
+        margin: 3px 0;
+      }
+      .immersive footer,
+      :fullscreen footer {
+        margin: 2px 0;
+      }
+      @media (max-width: 600px), (max-height: 500px) {
+        header {
+          margin: 3px 0;
+          letter-spacing: 0;
+          font-size: 11px;
+        }
+        header b {
+          display: none;
+        }
+        header nav {
+          gap: 3px;
+        }
+        header button {
+          padding: 6px 4px;
+        }
+        footer {
+          margin-top: 4px;
+        }
+        main,
+        main.wide {
+          width: min(100vw, calc((100dvh - 64px) * 1.333));
+        }
+        main.wide {
+          width: min(100vw, calc((100dvh - 64px) * 1.777));
+        }
+        article {
+          font-size: 11px;
+          padding: 3%;
+          gap: 2%;
+        }
+        #loadout select,
+        #level,
+        article nav button {
+          padding: 5px;
+        }
+        #fire {
+          position: absolute;
+          right: 6px;
+          bottom: 12%;
+          z-index: 3;
+          padding: 14px;
+        }
+        main {
+          position: relative;
+        }
+        #best {
+          font-size: 10px;
+        }
+        main.wide article {
+          gap: 2%;
+          padding: 2%;
+        }
+        main.wide article h1,
+        article h1 {
+          font-size: min(6vw, 9vh);
+        }
+        #toast {
+          font-size: 10px;
+        }
+      }
+      @media (max-width: 420px) {
+        main.wide article h1 {
+          font-size: 16px;
+        }
+        main.wide #tag {
+          display: none;
+        }
+        article nav {
+          gap: 4px;
+        }
+        #loadout select {
+          max-width: 115px;
+        }
+      }
+      @media (max-width: 350px) {
+        #best {
+          display: none;
+        }
+        main.wide article h1 {
+          display: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -243,7 +376,7 @@
       <header>
         <b>◢◢ N S G</b><span id="best"></span>
         <nav>
-          <button id="lab">Ship lab</button
+          <button id="full">⤢</button><button id="lab">Ship lab</button
           ><button id="settings">⚙ Settings</button
           ><button id="pause">Pause</button>
         </nav>
@@ -258,7 +391,25 @@
             <option>02 · Ion Rift / Manta</option>
             <option>03 · Asteroid Belt / Crusher</option>
             <option>04 · Frozen Orbit / Frost</option>
+            <option>05 · Solar Storm / Helios</option>
+            <option>06 · Abandoned Station / Phantom</option>
+            <option>07 · Black Hole / Singularity</option>
+            <option>08 · Final Frontier / Overlord</option>
           </select>
+          <div id="loadout">
+            <select id="difficulty" aria-label="Difficulty">
+              <option>Easy</option>
+              <option selected>Normal</option>
+              <option>Hard</option>
+              <option>Nightmare</option>
+            </select>
+            <select id="class" aria-label="Ship class">
+              <option>Scout</option>
+              <option>Interceptor</option>
+              <option>Guardian</option>
+              <option>Striker</option>
+            </select>
+          </div>
           <nav id="hangar">
             <button id="prev" aria-label="Previous skin">‹</button
             ><span id="skin"></span
@@ -266,7 +417,8 @@
           </nav>
           <nav>
             <button id="launch">Launch ▶</button
-            ><button id="practice">Boss practice</button>
+            ><button id="practice">Boss practice</button
+            ><button id="learn">Tutorial</button>
           </nav>
         </article>
         <span hidden id="toast"></span>
@@ -284,6 +436,10 @@
             <option>Classic</option>
           </select></label
         >
+        <p>
+          Scout · Balanced<br />Interceptor · Faster, lighter shields<br />Guardian
+          · Slower, stronger shields<br />Striker · Faster fire, higher fuel use
+        </p>
         <div id="options"></div>
         <p>Manual fire · Hold Space, J or FIRE.</p>
         <button id="reset">Restore defaults</button>

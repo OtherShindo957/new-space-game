@@ -1,3 +1,7 @@
+import { music, effect, unlock } from "./audio";
+import { initDisplay } from "./display";
+import { random } from "./encounters";
+initDisplay();
 import { render, X, Y } from "./render";
 import { Effects } from "./effects";
 import { award, credit, owns, hangar } from "./progression";
@@ -49,6 +53,8 @@ const defaults = {
 
   "Auto-fire": true,
   Sound: true,
+  Music: true,
+  "Music volume": 35,
   Volume: 65,
   "Movement speed": 100,
   "Touch sensitivity": 100,
@@ -107,8 +113,8 @@ function controls() {
       caption = document.createElement("span");
     const numeric = typeof defaults[key] === "number";
     input.type = numeric ? "range" : "checkbox";
-    input.min = key === "Volume" ? "0" : "50";
-    input.max = key === "Volume" ? "100" : "150";
+    input.min = key.toLowerCase().includes("volume") ? "0" : "50";
+    input.max = key.toLowerCase().includes("volume") ? "100" : "150";
     input.checked = !!options[key];
     input.value = String(options[key]);
     const refresh = () =>
@@ -144,22 +150,71 @@ el("#fire").onpointerdown = (e) => {
   firing = true;
 };
 el("#fire").onlostpointercapture = () => (firing = false);
-let audio: AudioContext | undefined;
-function beep(hz: number, len = 0.08) {
-  if (!options.Sound || !audio) return;
-  const o = audio.createOscillator(),
-    g = audio.createGain(),
-    t = audio.currentTime;
-  o.type = "triangle";
-  o.frequency.value = hz;
-  o.frequency.exponentialRampToValueAtTime(hz * 0.35, t + len);
-  g.gain.value = 0.001 * options.Volume;
-  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  o.connect(g).connect(audio.destination);
-  o.start();
-  o.stop(t + len);
-}
 
+function beep(hz: number, len = 0.08) {
+  if (options.Sound) effect(hz, len, options.Volume);
+}
+const diff = document.querySelector<HTMLSelectElement>("#difficulty")!,
+  craft = document.querySelector<HTMLSelectElement>("#class")!;
+let difficulty = 1,
+  kind = 0,
+  lesson = -1,
+  found = 0,
+  continueAt = -1;
+try {
+  diff.selectedIndex = Math.min(
+    3,
+    Math.max(0, Number(localStorage.nsgDiff ?? 1)),
+  );
+  craft.selectedIndex = Number(localStorage.nsgClass) || 0;
+} catch {}
+level.onchange = () => {
+  continueAt = -1;
+  el("#launch").textContent = "Launch ▶";
+};
+el("#learn").onclick = () => start(false, true);
+const tips = [
+  "Strafe right • D / → or drag right",
+  "Climb • W / ↑ or drag up to ALT 60",
+  "Center lane • move left to the marker",
+  "Hit drone • ALT 36, center lane",
+  "Collect R • lane left, ALT 20",
+  "Dodge • move right of the red lane",
+];
+function guide() {
+  if (
+    (lesson === 0 && ship.y >= 36) ||
+    (lesson === 1 && ship.z >= 60) ||
+    (lesson === 2 && Math.abs(ship.y) < 10)
+  ) {
+    lesson++;
+
+    beep(980);
+  }
+  if (lesson === 3) {
+    if (!foes.length)
+      foes.push({ id: 17, x: 165, y: 0, z: 36, hp: 1, life: 0 });
+    if (bolts.some((b) => near(b, foes[0], 14))) {
+      burst(foes[0]);
+      foes = [];
+      lesson++;
+      pickups = [{ kind: 0, x: 0, y: -40, z: 20 }];
+    }
+  } else if (lesson === 4 && near(ship, pickups[0], 15)) {
+    pickups = [];
+    lesson++;
+
+    beep(1200);
+  } else if (lesson === 5 && ship.y >= 28) {
+    award(14);
+    lesson = -1;
+    state = "end";
+    panel("READY", "FLIGHT SCHOOL COMPLETE");
+    beep(1050);
+  }
+  for (const b of bolts) b.x += b.vx;
+  bolts = bolts.filter((b) => b.x < 250);
+}
 type Shot = Body & { vx: number; vy: number; vz: number };
 
 const ship = { x: 0, y: 0, z: 30 },
@@ -191,7 +246,8 @@ let stage = 0,
   notice = "",
   noticeTime = 0;
 let pickups: (Body & { kind: number })[] = [];
-const capacity = () => (owns(2) ? 125 : 100);
+const capacity = () =>
+  [100, 80, 150, 100][kind] + (owns(2) ? 25 : 0) + (difficulty === 0 ? 35 : 0);
 const reward = (id: number) => {
   if (!practice) award(id);
 };
@@ -210,19 +266,34 @@ const phase = () => (hp > (maxHp * 2) / 3 ? 1 : hp > maxHp / 3 ? 2 : 3);
 const bossName = () =>
   (mini ? stages[stage].mini : stages[stage].boss).toUpperCase();
 const speed = () => [0, 1, 0.7, 0.43][phase()];
-const damage = () => [0, 50, 30, 15][phase()];
-function start(short: boolean) {
+const damage = () =>
+  Math.round(
+    [0, 42, 28, 18][phase()] *
+      [0.65, 1, 1.2, 1.45][difficulty] *
+      (mini ? 0.7 : 1),
+  );
+
+function start(short: boolean, training = false) {
+  unlock();
+  keys.clear();
+  drag = undefined;
+  found = 0;
+  continueAt = -1;
+  lesson = training ? 0 : -1;
+
+  difficulty = Math.max(0, diff.selectedIndex);
+  kind = Math.max(0, craft.selectedIndex);
   try {
-    audio ??= new AudioContext();
-    void audio.resume();
+    localStorage.nsgDiff = difficulty;
+    localStorage.nsgClass = kind;
   } catch {}
-  stage = level.selectedIndex;
+  stage = training ? 0 : level.selectedIndex;
   distance = stages[stage].length;
   maxHp = stages[stage].hp;
   mini = false;
   midDone = short;
   death = win = rapid = slow = noticeTime = 0;
-  barrier = false;
+  barrier = !training && owns(8);
   pickups = [];
   fx.reset();
   shield = capacity();
@@ -233,7 +304,7 @@ function start(short: boolean) {
   practice = short;
   frame = short ? distance : 0;
   hp = maxHp;
-  lives = owns(3) ? 4 : 3;
+  lives = [5, 3, 3, 2][difficulty] + Number(owns(3));
   fuel = 100;
   score = clock = immune = 0;
   ship.y = 0;
@@ -253,7 +324,11 @@ function panel(title: string, detail: string) {
   el("#launch").innerText = state === "pause" ? "Resume ▶" : "Launch ▶";
   el("#practice").innerText =
     state === "pause" ? "Quit flight" : "Boss practice";
-  level.hidden = el("#hangar").hidden = state === "pause";
+  el("#loadout").hidden =
+    el("#learn").hidden =
+    level.hidden =
+    el("#hangar").hidden =
+      state === "pause";
 }
 function pause() {
   if (state === "play") {
@@ -275,18 +350,33 @@ function finish(won: boolean) {
     won ? "SECTOR CLEAR" : "SHIP LOST",
     (practice ? "PRACTICE" : "SCORE") + " / " + score,
   );
+  if (won && !practice && stage < 7) {
+    continueAt = stage + 1;
+    el("#launch").textContent = "Next flight ▶";
+  }
   beep(won ? 1400 : 120, 0.7);
 }
 el("#pause").onclick = pause;
-el("#launch").onclick = () => (state === "pause" ? pause() : start(false));
+el("#launch").onclick = () => {
+  if (state === "pause") pause();
+  else {
+    if (continueAt >= 0) level.selectedIndex = continueAt;
+    start(false);
+  }
+};
 el("#practice").onclick = () => {
   if (state === "pause") {
+    lesson = -1;
     state = "menu";
     panel("NEW SPACE\nGAME", "01 / ORBITAL ARCADE");
   } else start(true);
 };
 onkeydown = (e) => {
-  if (document.querySelector("dialog[open]") || e.target === level) return;
+  if (
+    document.querySelector("dialog[open]") ||
+    e.target instanceof HTMLSelectElement
+  )
+    return;
   if (state === "play" && e.code === "Space") e.preventDefault();
   if (e.key.startsWith("Arrow")) e.preventDefault();
   keys.add(e.code);
@@ -295,7 +385,7 @@ onkeydown = (e) => {
   if (state === "menu" || state === "end") {
     if (e.code === "ArrowLeft") choose(-1);
     if (e.code === "ArrowRight") choose(1);
-    if (e.code === "Enter" && e.target === document.body) start(false);
+    if (e.code === "Enter" && e.target === document.body) el("#launch").click();
   }
 };
 onkeyup = (e) => keys.delete(e.code);
@@ -316,13 +406,16 @@ canvas.onpointermove = (e) => {
     const scale =
       ((canvas.width / canvas.clientWidth) * options["Touch sensitivity"]) /
       100;
-    ship.y = drag[2] + (e.clientX - drag[0]) * scale;
-    ship.z =
-      drag[3] -
+    const rate = [1, 1.28, 0.82, 1][kind] * (slow ? 0.55 : 1);
+    ship.y += (e.clientX - drag[0]) * scale * rate;
+    ship.z -=
+      rate *
       (e.clientY - drag[1]) *
-        scale *
-        0.6 *
-        (options["Invert altitude"] ? -1 : 1);
+      scale *
+      0.6 *
+      (options["Invert altitude"] ? -1 : 1);
+    drag[0] = e.clientX;
+    drag[1] = e.clientY;
     limit();
   }
 };
@@ -374,7 +467,8 @@ function hit() {
   fx.trails = [];
 }
 function aim(a: Body, d = 0) {
-  const vx = clock ? -1.45 * speed() : -1.7;
+  const vx =
+    -(clock ? 1.25 + speed() * 0.85 : 1.6) * [0.78, 1, 1.16, 1.32][difficulty];
   shots.push({
     ...a,
     vx,
@@ -401,7 +495,10 @@ function grounded(u: number, lane: number) {
 
 function encounter(small: boolean) {
   mini = small;
-  maxHp = hp = small ? 8 + stage : stages[stage].hp;
+  maxHp = hp = Math.round(
+    (small ? 42 + stage * 4 : stages[stage].hp) *
+      [0.64, 1, 1.17, 1.35][difficulty],
+  );
   clock = motion = volley = 0;
   nextAttack = 90;
   shield = capacity();
@@ -420,14 +517,15 @@ function collect() {
   )
     pickups.push({
       x: 210,
-      y: ship.y,
-      z: ship.z,
-      kind: Math.floor(frame / 440) % 3,
+      y: random(-55, 55),
+      z: random(7, 64),
+      kind: fuel < 36 ? 2 : random(0, 2),
     });
   for (const p of pickups) {
     p.x -= 1.3;
     if (near(p, ship, owns(5) ? 40 : 20)) {
-      if (!p.kind) rapid = 540;
+      if (++found === 5) reward(19);
+      if (!p.kind) rapid = owns(6) ? 720 : 540;
       else if (p.kind === 1) barrier = true;
       else fuel = 100;
       notice = ["RAPID FIRE", "BARRIER", "REFUEL"][p.kind];
@@ -466,11 +564,11 @@ function step() {
       fuel = 100;
       beep(1100, 0.6);
     }
-    if (!death) immune = 150;
+    if (!death) immune = owns(9) ? 220 : 150;
     return;
   }
-  if (!mini && !clock && frame < distance) frame++;
-  if (!midDone && frame === distance / 2) {
+  if (lesson < 0 && !mini && !clock && frame < distance) frame++;
+  if (lesson < 0 && !midDone && frame === distance / 2) {
     midDone = true;
     encounter(true);
   }
@@ -482,11 +580,13 @@ function step() {
   if (!practice && score >= 10000) award(9);
   const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
   ship.y +=
+    [1, 1.28, 0.82, 1][kind] *
     (slow ? 0.55 : 1) *
     (options["Movement speed"] / 50) *
     (held("ArrowRight", "KeyD") - held("ArrowLeft", "KeyA"));
   ship.z +=
     options["Movement speed"] *
+    [1, 1.28, 0.82, 1][kind] *
     (slow ? 0.009 : 0.016) *
     (options["Invert altitude"] ? -1 : 1) *
     (held("ArrowUp", "KeyW") - held("ArrowDown", "KeyS"));
@@ -497,7 +597,11 @@ function step() {
     --cooldown <= 0 &&
     (options["Auto-fire"] || keys.has("Space") || keys.has("KeyJ") || firing)
   ) {
-    cooldown = rapid ? 4 : owns(0) ? 7 : 8;
+    cooldown = rapid
+      ? owns(7)
+        ? 3
+        : 4
+      : 8 - Number(owns(0)) - Number(kind === 3);
     if (owns(1))
       for (const d of [-1, 1])
         bolts.push({ ...ship, vx: 5, vy: d * 0.76, vz: 0 });
@@ -505,21 +609,31 @@ function step() {
     bolts.push({ ...ship, vx: 5, vy: 0, vz: 0 });
     beep(660, 0.05);
   }
+  if (lesson >= 0) {
+    guide();
+    return;
+  }
   if (!mini && frame < distance) {
-    fuel -= (owns(4) ? 0.75 : 1) * (stage >= 2 ? 0.026 : 0.033);
+    fuel -=
+      (kind === 3 ? 1.23 : 1) *
+      (owns(4) ? 0.75 : 1) *
+      (stage >= 2 ? 0.026 : 0.033);
+    if (stage === 4 && frame % 360 < 75) fuel -= 0.048;
     collect();
     if (fuel <= 0) hit();
-    if (state !== "play") return;
-    wave(stage, frame, foes, grounded);
+    if (state !== "play" || death) return;
+    wave(stage, frame, foes, grounded, difficulty);
+    if (stage === 6) ship.y *= 0.992;
+
     for (const f of foes) {
       f.life++;
       f.x -= f.id === 36 || f.id === 37 ? 1 : 1.45;
       if (f.id === 21) f.y += Math.sin(f.life * 0.055) * 0.65;
       if (f.life === 79 && (f.id === 36 || f.id === 21)) aim(f);
-      if (f.id === 71 && near(ship, f, 26)) slow = 80;
+      if (f.id === 71 && near(ship, f, 26)) slow = owns(11) ? 40 : 80;
       if (near(ship, f, 13)) {
         if (f.id === 37) fuel = 100;
-        else if (f.id === 71) slow = 140;
+        else if (f.id === 71) slow = owns(11) ? 70 : 140;
         else hit();
         f.hp = 0;
       }
@@ -530,7 +644,7 @@ function step() {
             score += 150;
             if (f.id !== 37) {
               reward(0);
-              if (!practice) credit(1);
+              if (!practice) credit(owns(10) ? 2 : 1);
             }
             burst(f);
             if (f.id === 37) fuel = 100;
@@ -541,17 +655,42 @@ function step() {
   } else {
     clock++;
 
-    motion += speed();
+    motion += speed() * [0.8, 1, 1.12, 1.24][difficulty];
 
     maneuver(boss, stage, mini, motion);
     if (clock >= nextAttack) {
       nextAttack =
-        clock + Math.round((mini ? 120 : stage === 0 ? 108 : 90) / speed());
-      for (const d of pattern(stage, mini, volley++)) aim(boss, d * speed());
+        clock +
+        Math.round(
+          (mini ? 104 : 80) *
+            [1.4, 1, 0.83, 0.69][difficulty] *
+            (1 + 0.18 * (phase() - 1)),
+        );
+      const offsets = pattern(stage, mini, volley++, phase());
+      for (const d of offsets) {
+        aim(boss, d);
+        const s = shots[shots.length - 1];
+        if (
+          !mini &&
+          (stage === 4 || stage === 6 || (stage === 7 && volley % 2 === 0))
+        ) {
+          s.vy -= d;
+          s.vz += d;
+        }
+      }
     }
-    if (!mini && stage === 0 && clock % 330 === 150) target = ship.y;
+    if (
+      !mini &&
+      difficulty >= 2 &&
+      clock % [1, 1, 210, 150][difficulty] === 0
+    ) {
+      // Crossfire at higher difficulties enters from the opposite side.
+      aim({ ...boss, y: -boss.y, z: 72 - boss.z });
+    }
+    if (!mini && [0, 5, 7].includes(stage) && clock % 330 === 150)
+      target = ship.y;
     if (laser() && Math.abs(ship.y - target) < 10) hit();
-    if (state !== "play") return;
+    if (state !== "play" || death) return;
     for (const b of bolts)
       if (near(b, boss, mini ? 19 : 25)) {
         b.x = 500;
@@ -576,8 +715,11 @@ function step() {
             win = 65;
             if (!practice) {
               credit(10);
-              award(3 + stage);
-              if (lives === (owns(3) ? 4 : 3)) award(7);
+              award(stage < 4 ? 3 + stage : 6 + stage);
+              if (difficulty >= 2) award(15);
+              if (difficulty === 3) award(16);
+              if (lives === [5, 3, 3, 2][difficulty] + Number(owns(3)))
+                award(7);
               if (score >= 10000) award(9);
             }
           }
@@ -587,8 +729,7 @@ function step() {
         if (phase() !== before) {
           fx.explode(X(boss) + (before === 1 ? -35 : 35), Y(boss), 27);
           beep(145, 0.3);
-          shots = [];
-          nextAttack = clock + Math.round(100 / speed());
+          // Keep incoming shots and attack schedule across armor breaks.
         }
       }
   }
@@ -599,7 +740,7 @@ function step() {
   }
   for (const s of shots)
     if (near(s, ship, 9)) {
-      if (stage === 3 && !immune) slow = 75;
+      if (stage === 3 && !immune) slow = owns(11) ? 38 : 75;
       hit();
       s.x = -60;
     }
@@ -608,10 +749,18 @@ function step() {
   sparks = sparks.filter((s) => (s.vz -= 0.19) > -3);
 }
 function laser() {
-  return !mini && stage === 0 && clock % 330 >= 240 && clock % 330 < 260;
+  return (
+    !mini &&
+    [0, 5, 7].includes(stage) &&
+    clock % 330 >= 240 &&
+    clock % 330 < 260
+  );
 }
 export function snapshot() {
   return {
+    lesson,
+    tip: tips[lesson],
+    kind,
     state,
     level,
     stage,
@@ -660,7 +809,8 @@ export function snapshot() {
 function draw(t: number) {
   render(t, snapshot());
 }
-let last = 0,
+let lastDraw = -1000,
+  last = 0,
   acc = 0;
 function loop(t: number) {
   acc += Math.min(100, t - last);
@@ -669,7 +819,19 @@ function loop(t: number) {
     step();
     acc -= 1000 / 60;
   }
-  draw(t);
+  music(
+    stage,
+    !!clock,
+    options.Music && state === "play" ? options["Music volume"] : 0,
+  );
+  if (
+    state === "play" ||
+    (state !== "pause" && t - lastDraw >= 32) ||
+    t - lastDraw >= 200
+  ) {
+    draw(t);
+    lastDraw = t;
+  }
   requestAnimationFrame(loop);
 }
 Promise.all([sheet.decode(), map.decode()]).then(() => {
