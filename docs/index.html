@@ -106,15 +106,76 @@
       small {
         letter-spacing: 2px;
       }
+
+      dialog,
+      select {
+        background: #101b38;
+        color: white;
+        border: 1px solid #435987;
+        border-radius: 8px;
+        font: inherit;
+        padding: 10px;
+      }
+      dialog {
+        width: min(370px, 94vw);
+        padding: 20px;
+        max-height: 86svh;
+      }
+      dialog::backdrop {
+        background: #030619cc;
+      }
+      dialog label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 34px;
+        border-bottom: 1px solid #293555;
+      }
+      input {
+        accent-color: #66ffdf;
+        max-width: 110px;
+      }
+      input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+      }
+      #fire {
+        touch-action: none;
+        user-select: none;
+        color: #66ffdf;
+      }
+      #level {
+        font-size: inherit;
+        padding: 6px;
+      }
+      @media (max-width: 510px) {
+        header {
+          font-size: 10px;
+          letter-spacing: 0;
+        }
+        header nav {
+          gap: 3px;
+        }
+        header b {
+          display: none;
+        }
+        footer {
+          flex-wrap: wrap;
+        }
+        article {
+          gap: 2%;
+        }
+      }
     </style>
-    <script type="module" crossorigin src="./assets/index-BbXs_3qT.js"></script>
+    <script type="module" crossorigin src="./assets/index-ZDuvG6MC.js"></script>
   </head>
   <body>
     <main>
       <header>
         <b>◢◢ N S G</b><span id="best"></span>
         <nav>
-          <button id="sound">Sound on</button><button id="pause">Pause</button>
+          <button id="settings">⚙ Settings</button
+          ><button id="pause">Pause</button>
         </nav>
       </header>
       <section>
@@ -122,6 +183,10 @@
         <article>
           <b id="tag">01 / ORBITAL ARCADE</b>
           <h1>NEW SPACE<br />GAME</h1>
+          <select id="level" aria-label="Level">
+            <option>01 · Orbital Run / Warden</option>
+            <option>02 · Ion Rift / Manta</option>
+          </select>
           <nav id="hangar">
             <button id="prev" aria-label="Previous skin">‹</button
             ><span id="skin"></span
@@ -134,9 +199,16 @@
         </article>
       </section>
       <footer>
-        <span>← → Strafe · ↑ ↓ Altitude · Auto-fire</span
+        <button id="fire" hidden>FIRE</button
+        ><span id="hint">← → Strafe · ↑ ↓ Altitude · Auto-fire</span
         ><span>Drag to fly · P Pause</span>
       </footer>
+      <dialog>
+        <nav><b>FLIGHT SETTINGS</b><button id="done">Done</button></nav>
+        <div id="options"></div>
+        <p>Manual fire · Hold Space, J or FIRE.</p>
+        <button id="reset">Restore defaults</button>
+      </dialog>
     </main>
   </body>
 </html>

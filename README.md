@@ -4,9 +4,13 @@ A TypeScript / Canvas 2D remake of INKBOX's Space Game for x64. The original til
 
 ## Fly
 
-Launch for a three-sector flight or use Boss practice. Use A/D or left/right to strafe and W/S or up/down to change altitude. On touchscreens drag horizontally and vertically. P or Escape pauses. Use the arrows in the hangar to switch between six cosmetic ship colors. Skin and campaign record are saved locally.
+[Play on GitHub Pages](https://othershindo957.github.io/new-space-game/)
 
-Match enemy altitude and line up your firing path. Fly low to collect fuel or shoot the marked tanks. Each hit or empty tank costs one of three lives. Against the Warden, follow its lane and altitude, dodge the aimed bursts and strafe out of the red warning before the beam fires. The Warden adds spread fire at 40 HP and barrages at 20 HP.
+Select Orbital Run or Ion Rift and launch, or practice the selected boss directly. Use A/D or left/right to strafe and W/S or up/down to change altitude. On touchscreens drag to steer. P or Escape pauses. Settings pauses flight while open. Disable auto-fire to shoot by holding Space, J or FIRE. Settings, skin and best score persist locally.
+
+Orbital Run features platforms separated by open space. Fly low to collect or shoot fuel tanks. Ion Rift sends paired fighters through a series of plasma rings. Both levels stop spawning waves five seconds before the boss. During normal flight, collisions, enemy hits and fuel depletion each cost one life.
+
+Match the boss lane and altitude. Strafe out of the Warden's beam warning. Manta alternates spread volleys and aimed shots. Each boss slows to 70% and then 43% speed at two-thirds and one-third health. Hits deal 50, 30 and 15 shield damage respectively. Losing all 100 shield points costs one life and restores the shield.
 
 ## Build and host
 
