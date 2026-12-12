@@ -1,3 +1,14 @@
+import { render, X, Y } from "./render";
+import { Effects } from "./effects";
+import { award, credit, owns, hangar } from "./progression";
+import {
+  maneuver,
+  pattern,
+  stages,
+  wave,
+  type Body,
+  type Enemy,
+} from "./encounters";
 import { sprites, terrain } from "./art";
 const canvas = document.querySelector("canvas")!,
   c = canvas.getContext("2d")!;
@@ -29,7 +40,13 @@ choose(0);
 el("#prev").onclick = () => choose(-1);
 el("#next").onclick = () => choose(1);
 
+const fx = new Effects(c);
 const defaults = {
+  "Dynamic lighting": true,
+  "Engine trails": true,
+  Parallax: true,
+  Widescreen: innerWidth > 720,
+
   "Auto-fire": true,
   Sound: true,
   Volume: 65,
@@ -52,7 +69,28 @@ const dialog = document.querySelector("dialog")!,
   level = document.querySelector("select")!;
 let firing = false,
   resumeAfter = false;
+const preset = document.querySelector<HTMLSelectElement>("#preset")!;
+preset.onchange = () => {
+  const enabled = preset.selectedIndex === 0;
+  Object.assign(options, {
+    "Dynamic lighting": enabled,
+    "Engine trails": enabled,
+    Parallax: enabled,
+    Particles: enabled,
+    Shadows: true,
+  });
+  controls();
+};
 function sync() {
+  preset.selectedIndex =
+    options.Parallax || options["Dynamic lighting"] || options["Engine trails"]
+      ? 0
+      : 1;
+  const width = options.Widescreen ? 512 : 384;
+  if (canvas.width !== width) canvas.width = width;
+  c.imageSmoothingEnabled = false;
+  document.querySelector("main")!.classList.toggle("wide", options.Widescreen);
+
   el("#fire").hidden = options["Auto-fire"];
   el("#hint").innerText =
     "← → Strafe · ↑ ↓ Altitude · " +
@@ -121,9 +159,9 @@ function beep(hz: number, len = 0.08) {
   o.start();
   o.stop(t + len);
 }
-type Body = { x: number; y: number; z: number };
+
 type Shot = Body & { vx: number; vy: number; vz: number };
-type Enemy = Body & { id: number; hp: number; life: number };
+
 const ship = { x: 0, y: 0, z: 30 },
   boss = { x: 194, y: 0, z: 36 };
 let foes: Enemy[] = [],
@@ -142,8 +180,26 @@ let frame = 0,
 let state: "menu" | "play" | "pause" | "end" = "menu";
 const keys = new Set<string>();
 
+let stage = 0,
+  mini = false,
+  midDone = false,
+  death = 0,
+  win = 0,
+  rapid = 0,
+  barrier = false,
+  slow = 0,
+  notice = "",
+  noticeTime = 0;
+let pickups: (Body & { kind: number })[] = [];
+const capacity = () => (owns(2) ? 125 : 100);
+const reward = (id: number) => {
+  if (!practice) award(id);
+};
+el("#lab").onclick = () => {
+  if (state === "play") pause();
+  hangar();
+};
 let volley = 0,
-  second = false,
   distance = 4000,
   maxHp = 30,
   motion = 0,
@@ -151,7 +207,8 @@ let volley = 0,
   nextAttack = 0,
   cooldown = 0;
 const phase = () => (hp > (maxHp * 2) / 3 ? 1 : hp > maxHp / 3 ? 2 : 3);
-const bossName = () => (second ? "MANTA" : "WARDEN");
+const bossName = () =>
+  (mini ? stages[stage].mini : stages[stage].boss).toUpperCase();
 const speed = () => [0, 1, 0.7, 0.43][phase()];
 const damage = () => [0, 50, 30, 15][phase()];
 function start(short: boolean) {
@@ -159,10 +216,16 @@ function start(short: boolean) {
     audio ??= new AudioContext();
     void audio.resume();
   } catch {}
-  second = level.selectedIndex === 1;
-  distance = second ? 2700 : 4000;
-  maxHp = second ? 36 : 30;
-  shield = 100;
+  stage = level.selectedIndex;
+  distance = stages[stage].length;
+  maxHp = stages[stage].hp;
+  mini = false;
+  midDone = short;
+  death = win = rapid = slow = noticeTime = 0;
+  barrier = false;
+  pickups = [];
+  fx.reset();
+  shield = capacity();
   motion = cooldown = 0;
   volley = 0;
   nextAttack = 90;
@@ -170,7 +233,7 @@ function start(short: boolean) {
   practice = short;
   frame = short ? distance : 0;
   hp = maxHp;
-  lives = 3;
+  lives = owns(3) ? 4 : 3;
   fuel = 100;
   score = clock = immune = 0;
   ship.y = 0;
@@ -223,7 +286,7 @@ el("#practice").onclick = () => {
   } else start(true);
 };
 onkeydown = (e) => {
-  if (dialog.open || e.target === level) return;
+  if (document.querySelector("dialog[open]") || e.target === level) return;
   if (state === "play" && e.code === "Space") e.preventDefault();
   if (e.key.startsWith("Arrow")) e.preventDefault();
   keys.add(e.code);
@@ -249,9 +312,10 @@ canvas.onpointerdown = (e) => {
 };
 canvas.onlostpointercapture = () => (drag = undefined);
 canvas.onpointermove = (e) => {
-  if (drag && state === "play") {
+  if (drag && !death && !win && state === "play") {
     const scale =
-      ((384 / canvas.clientWidth) * options["Touch sensitivity"]) / 100;
+      ((canvas.width / canvas.clientWidth) * options["Touch sensitivity"]) /
+      100;
     ship.y = drag[2] + (e.clientX - drag[0]) * scale;
     ship.z =
       drag[3] -
@@ -274,6 +338,7 @@ function near(a: Body, b: Body, r: number) {
   );
 }
 function burst(a: Body) {
+  fx.explode(X(a), Y(a), a === boss ? 42 : a === ship ? 32 : 19);
   for (let i = 0; options.Particles && i < 18; i++)
     sparks.push({
       ...a,
@@ -284,19 +349,29 @@ function burst(a: Body) {
   beep(170, 0.24);
 }
 function hit() {
-  if (immune || state !== "play") return;
-  burst(ship);
+  if (immune || death || win || state !== "play") return;
+  if (barrier) {
+    barrier = false;
+    immune = 80;
+    beep(400);
+    return;
+  }
   if (clock) {
     shield = Math.max(0, shield - damage());
     if (shield > 0) {
       immune = 65;
+      fx.explode(X(ship), Y(ship), 12);
       return;
     }
   }
-  shield = 100;
-  immune = 150;
-  fuel = 100;
-  if (--lives === 0) finish(false);
+  burst(ship);
+  lives--;
+  death = 100;
+  drag = undefined;
+  rapid = slow = 0;
+  shots = [];
+  bolts = [];
+  fx.trails = [];
 }
 function aim(a: Body, d = 0) {
   const vx = clock ? -1.45 * speed() : -1.7;
@@ -310,89 +385,141 @@ function aim(a: Body, d = 0) {
 
 // Sample the same projected terrain used for drawing. Ground objects follow
 // the scroll exactly, so their map coordinate stays fixed after placement.
+let pixels: Uint8ClampedArray;
 const mask = document
   .createElement("canvas")
   .getContext("2d", { willReadFrequently: true })!;
 function grounded(u: number, lane: number) {
-  if (second || u < 12 || u >= map.width - 12) return false;
-  const pixels = mask.getImageData(u - 10, 110 + lane - 7, 20, 14).data;
+  if (stage !== 0 || u < 12 || u >= map.width - 12) return false;
+
   let n = 0;
-  for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) n++;
+  for (let row = 103 + lane; row < 117 + lane; row++)
+    for (let col = u - 10; col < u + 10; col++)
+      if (pixels[4 * (row * map.width + col) + 3]) n++;
   return n > 220;
 }
-function spawn() {
-  const period = second ? 60 : 55;
-  if (frame % period || frame >= distance - 300 || foes.length >= 5) return;
-  const i = frame / period;
-  if (second) {
-    if (i % 6 >= 4) return;
-    const y = 38 * Math.sin(i * 1.8);
-    for (const sign of [-1, 1])
-      foes.push({
-        id: sign === 1 && i % 3 === 0 ? 21 : 17,
-        x: 225,
-        y: y + sign * 20,
-        z: 30 + sign * 14,
-        life: 0,
-        hp: 1,
-      });
-    return;
+
+function encounter(small: boolean) {
+  mini = small;
+  maxHp = hp = small ? 8 + stage : stages[stage].hp;
+  clock = motion = volley = 0;
+  nextAttack = 90;
+  shield = capacity();
+  foes = [];
+  shots = [];
+  bolts = [];
+  pickups = [];
+  sparks = [];
+  target = 0;
+}
+function collect() {
+  if (
+    frame % 440 === 160 &&
+    distance - frame > 300 &&
+    Math.abs(frame - distance / 2) > 240
+  )
+    pickups.push({
+      x: 210,
+      y: ship.y,
+      z: ship.z,
+      kind: Math.floor(frame / 440) % 3,
+    });
+  for (const p of pickups) {
+    p.x -= 1.3;
+    if (near(p, ship, owns(5) ? 40 : 20)) {
+      if (!p.kind) rapid = 540;
+      else if (p.kind === 1) barrier = true;
+      else fuel = 100;
+      notice = ["RAPID FIRE", "BARRIER", "REFUEL"][p.kind];
+      noticeTime = 90;
+      p.x = -50;
+      score += 200;
+      reward(1);
+      beep(1300, 0.25);
+    }
   }
-  const y = ((i * 47) % 119) - 59,
-    u = frame + 225 + y;
-  if ((u > 1490 && u < 1770) || (u > 2400 && u < 2660) || i % 10 === 0) return;
-  const id = i % 7 === 0 ? 37 : i % 3 === 0 ? 36 : i % 2 ? 17 : 21;
-  if (id >= 36 && !grounded(u, y)) return;
-  foes.push({
-    id,
-    x: 225,
-    y,
-    z: id >= 36 ? 0 : (i * 23) % 68,
-    life: 0,
-    hp: id === 36 ? 2 : 1,
-  });
+  pickups = pickups.filter((p) => p.x > -24);
 }
 function step() {
   if (state !== "play") return;
-  frame++;
+  fx.tick();
+  if (win) {
+    if (win % 10 === 0)
+      fx.explode(
+        X(boss) + Math.sin(win) * 30,
+        Y(boss) + Math.cos(win) * 24,
+        32,
+      );
+    if (!--win) finish(true);
+    return;
+  }
+  if (death) {
+    death--;
+    if (death === 65) {
+      if (!lives) {
+        finish(false);
+        return;
+      }
+      ship.y = 0;
+      ship.z = 36;
+      shield = capacity();
+      fuel = 100;
+      beep(1100, 0.6);
+    }
+    if (!death) immune = 150;
+    return;
+  }
+  if (!mini && !clock && frame < distance) frame++;
+  if (!midDone && frame === distance / 2) {
+    midDone = true;
+    encounter(true);
+  }
+  if (!clock && frame === distance) encounter(false);
+  if (rapid) rapid--;
+  if (slow) slow--;
+  if (noticeTime) noticeTime--;
   immune = Math.max(0, immune - 1);
+  if (!practice && score >= 10000) award(9);
   const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
   ship.y +=
+    (slow ? 0.55 : 1) *
     (options["Movement speed"] / 50) *
     (held("ArrowRight", "KeyD") - held("ArrowLeft", "KeyA"));
   ship.z +=
     options["Movement speed"] *
-    0.016 *
+    (slow ? 0.009 : 0.016) *
     (options["Invert altitude"] ? -1 : 1) *
     (held("ArrowUp", "KeyW") - held("ArrowDown", "KeyS"));
   limit();
-  if (frame === distance) {
-    foes = [];
-    shots = [];
-    bolts = [];
-    sparks = [];
-    immune = 0;
-  }
+  if (options["Engine trails"])
+    fx.trails.push({ x: X(ship) - 11, y: Y(ship) + 5 });
   if (
     --cooldown <= 0 &&
     (options["Auto-fire"] || keys.has("Space") || keys.has("KeyJ") || firing)
   ) {
-    cooldown = 8;
+    cooldown = rapid ? 4 : owns(0) ? 7 : 8;
+    if (owns(1))
+      for (const d of [-1, 1])
+        bolts.push({ ...ship, vx: 5, vy: d * 0.76, vz: 0 });
+
     bolts.push({ ...ship, vx: 5, vy: 0, vz: 0 });
     beep(660, 0.05);
   }
-  if (frame < distance) {
-    fuel -= 0.033;
+  if (!mini && frame < distance) {
+    fuel -= (owns(4) ? 0.75 : 1) * (stage >= 2 ? 0.026 : 0.033);
+    collect();
     if (fuel <= 0) hit();
     if (state !== "play") return;
-    spawn();
+    wave(stage, frame, foes, grounded);
     for (const f of foes) {
       f.life++;
-      f.x -= f.id >= 36 ? 1 : 1.45;
+      f.x -= f.id === 36 || f.id === 37 ? 1 : 1.45;
       if (f.id === 21) f.y += Math.sin(f.life * 0.055) * 0.65;
       if (f.life === 79 && (f.id === 36 || f.id === 21)) aim(f);
+      if (f.id === 71 && near(ship, f, 26)) slow = 80;
       if (near(ship, f, 13)) {
         if (f.id === 37) fuel = 100;
+        else if (f.id === 71) slow = 140;
         else hit();
         f.hp = 0;
       }
@@ -401,6 +528,10 @@ function step() {
           b.x = 500;
           if (--f.hp === 0) {
             score += 150;
+            if (f.id !== 37) {
+              reward(0);
+              if (!practice) credit(1);
+            }
             burst(f);
             if (f.id === 37) fuel = 100;
           }
@@ -411,32 +542,51 @@ function step() {
     clock++;
 
     motion += speed();
-    boss.y = (second ? 50 : 40) * Math.sin(motion * (second ? 0.018 : 0.014));
-    boss.z =
-      36 + (second ? 22 : 18) * Math.sin(motion * (second ? 0.036 : 0.023));
+
+    maneuver(boss, stage, mini, motion);
     if (clock >= nextAttack) {
-      nextAttack = clock + Math.round((second ? 90 : 108) / speed());
-      if (second && volley++ % 2 === 0) {
-        // A fan with a safe gap on the centerline.
-        for (const d of [-0.52, -0.2, 0.2, 0.52]) aim(boss, d * speed());
-      } else aim(boss);
+      nextAttack =
+        clock + Math.round((mini ? 120 : stage === 0 ? 108 : 90) / speed());
+      for (const d of pattern(stage, mini, volley++)) aim(boss, d * speed());
     }
-    if (!second && clock % 330 === 150) target = ship.y;
+    if (!mini && stage === 0 && clock % 330 === 150) target = ship.y;
     if (laser() && Math.abs(ship.y - target) < 10) hit();
     if (state !== "play") return;
     for (const b of bolts)
-      if (near(b, boss, 25)) {
+      if (near(b, boss, mini ? 19 : 25)) {
         b.x = 500;
         score += 50;
         const before = phase();
         if (--hp === 0) {
-          score += 5000;
           burst(boss);
-          finish(true);
+          shots = [];
+          bolts = [];
+          if (mini) {
+            reward(2);
+            credit(4);
+            score += 1000;
+            mini = false;
+            clock = 0;
+            fuel = 100;
+            immune = 100;
+            notice = "PATROL CLEAR";
+            noticeTime = 105;
+          } else {
+            score += 5000;
+            win = 65;
+            if (!practice) {
+              credit(10);
+              award(3 + stage);
+              if (lives === (owns(3) ? 4 : 3)) award(7);
+              if (score >= 10000) award(9);
+            }
+          }
+
           return;
         }
         if (phase() !== before) {
-          burst(boss);
+          fx.explode(X(boss) + (before === 1 ? -35 : 35), Y(boss), 27);
+          beep(145, 0.3);
           shots = [];
           nextAttack = clock + Math.round(100 / speed());
         }
@@ -449,6 +599,7 @@ function step() {
   }
   for (const s of shots)
     if (near(s, ship, 9)) {
+      if (stage === 3 && !immune) slow = 75;
       hit();
       s.x = -60;
     }
@@ -457,237 +608,57 @@ function step() {
   sparks = sparks.filter((s) => (s.vz -= 0.19) > -3);
 }
 function laser() {
-  return !second && clock % 330 >= 240 && clock % 330 < 260;
+  return !mini && stage === 0 && clock % 330 >= 240 && clock % 330 < 260;
 }
-const mint = "#66ffdf",
-  pink = "#ff547e";
-function rect(x: number, y: number, w: number, h: number, color: string) {
-  c.fillStyle = color;
-  c.fillRect(Math.round(x), Math.round(y), w, h);
-}
-function label(s: string, x: number, y: number, color = "white") {
-  c.font = "bold 10px monospace";
-  c.fillStyle = color;
-  c.fillText(s, x, y);
-}
-function sprite(i: number, x: number, y: number, size = 32) {
-  c.drawImage(
+export function snapshot() {
+  return {
+    state,
+    level,
+    stage,
+    canvas,
+    options,
+    c,
+    fx,
+    colors,
+    skin,
+    frame,
+    map,
+    clock,
+    boss,
+    mini,
+    target,
+    laser,
+    phase,
+    motion,
+    grounded,
+    foes,
+    ship,
+    pickups,
+    death,
+    win,
+    barrier,
+    immune,
+    bolts,
+    shots,
+    sparks,
+    lives,
+    score,
+    shield,
+    hp,
+    maxHp,
+    fuel,
+    bossName,
+    distance,
+    practice,
+    noticeTime,
+    notice,
+    rapid,
+    slow,
     sheet,
-    (i % 8) * 32,
-    Math.floor(i / 8) * 32,
-    32,
-    32,
-    Math.round(x - size / 2),
-    Math.round(y - size / 2),
-    size,
-    size,
-  );
-}
-function pilot(x: number, y: number, size: number) {
-  c.save();
-  c.filter = "hue-rotate(" + [0, 145, 240, 330, 65, 0][skin] + "deg)";
-  sprite(skin === 5 ? 63 : 0, x, y, size);
-  c.restore();
-}
-const X = (a: Body) => 96 + a.x + a.y,
-  Y = (a: Body) => 218 - a.x / 2 + a.y / 2 - a.z;
-function shadow(a: Body) {
-  c.fillStyle = "#050319ab";
-  c.beginPath();
-  c.ellipse(X(a), Y(a) + a.z + 5, 12, 4, 0, 0, 7);
-  c.fill();
-}
-function line(
-  x: number,
-  y: number,
-  u: number,
-  v: number,
-  color: string,
-  width = 1,
-) {
-  c.beginPath();
-  c.moveTo(x, y);
-  c.lineTo(u, v);
-  c.strokeStyle = color;
-  c.lineWidth = width;
-  c.stroke();
+  };
 }
 function draw(t: number) {
-  rect(0, 0, 384, 288, "#070c21");
-  const sky = c.createRadialGradient(275, 114, 5, 275, 114, 225);
-  sky.addColorStop(0, "#4a387e");
-  sky.addColorStop(0.6, "#16244c");
-  sky.addColorStop(1, "#070c21");
-  c.fillStyle = sky;
-  c.fillRect(0, 0, 384, 288);
-  for (let i = 1; i <= 150; i++) {
-    const x =
-      (i * 193.37 + (options["Moving stars"] ? t : 0) * 0.009 * (1 + (i % 3))) %
-      384;
-    rect(
-      384 - x,
-      (i * i * 23.17 + x * 0.5) % 288,
-      i % 8 ? 1 : 2,
-      1,
-      i % 5 ? "#7584ba" : "white",
-    );
-  }
-  if (state === "menu" || state === "end") {
-    for (let i = 0; i < 102; i++) {
-      const y = i - 51,
-        r = Math.sqrt(2601 - y * y);
-      if (i % 7 !== 0 || i < 45)
-        rect(
-          285 - r,
-          129 + y,
-          2 * r,
-          1,
-          "hsl(" + (33 - i * 0.54) + " 96% 64%)",
-        );
-    }
-    for (let i = 0; i < 3; i++)
-      line(
-        215,
-        205 + i * 9,
-        300,
-        163 + i * 9,
-        ["#ff557a", "#fff079", mint][i],
-        4,
-      );
-    pilot(299, 142 + Math.sin(t / 430) * 4, 176);
-    return;
-  }
-  const scroll = Math.min(distance, frame);
-  c.save();
-  if (second) {
-    for (let i = 0; i < 11; i++) {
-      const x = ((((i * 64 - scroll * 0.55) % 640) + 640) % 640) - 110;
-      const y = 235 - x * 0.5;
-      c.strokeStyle = i % 3 ? "#7342aa88" : "#e751ac88";
-      c.lineWidth = 3;
-      c.beginPath();
-      c.ellipse(x, y, 65, 125, -0.35, 0, 7);
-      c.stroke();
-    }
-  } else {
-    c.globalAlpha = 0.61;
-    for (let i = 0; i < 384; i++) {
-      const u = scroll + i - 96;
-      if (u >= 0 && u < map.width)
-        c.drawImage(map, u, 0, 1, 232, i, 156 - Math.floor(i / 2), 1, 232);
-    }
-  }
-  c.restore();
-  if (clock) {
-    const x = X(boss),
-      y = Y(boss);
-    if (!second && clock % 330 >= 150 && clock % 330 < 260) {
-      const a = 96 + target,
-        b = 218 + target / 2;
-      for (let z = 0; z <= 72; z += 6)
-        line(
-          a - 20,
-          b + 10 - z,
-          a + 210,
-          b - 105 - z,
-          laser() ? "#ff3766aa" : "#ff53703a",
-          laser() ? 7 : 2,
-        );
-      label(laser() ? "BEAM" : "MOVE SIDEWAYS", a - 18, b - 80, pink);
-    }
-    if (options.Shadows) shadow(boss);
-    if (second) {
-      for (const d of [-1, 1]) {
-        c.fillStyle = "#f76cb5";
-        c.beginPath();
-        c.moveTo(x, y - 18);
-        c.lineTo(x + d * 52, y - 32);
-        c.lineTo(x + d * 26, y + 16);
-        c.lineTo(x, y + 9);
-        c.fill();
-        line(x + d * 12, y, x + d * 41, y - 23, mint, 4);
-      }
-      sprite(51, x, y, 62);
-    } else
-      for (let i = 0; i < 4; i++)
-        sprite(
-          52 + i,
-          x - 24 + (i % 2) * 48,
-          y - 24 + Math.floor(i / 2) * 48,
-          48,
-        );
-    rect(x - 8, y - 8, 16, 16, pink);
-    rect(x - 4, y - 4, 8, 8, "white");
-    label("CORE " + phase(), x - 18, y + 43);
-  } else
-    for (const f of foes) {
-      if (
-        options.Shadows &&
-        grounded(Math.floor(scroll + f.x + f.y), Math.round(f.y))
-      )
-        shadow(f);
-      sprite(f.id, X(f), Y(f));
-      if (options["Altitude labels"] || f.id === 37)
-        label(
-          f.id === 37 ? "FUEL" : String(Math.round(f.z)),
-          X(f) - 6,
-          Y(f) - 15,
-          f.id === 37 ? mint : "white",
-        );
-    }
-  if (
-    options.Shadows &&
-    grounded(Math.floor(scroll + ship.y), Math.round(ship.y))
-  )
-    shadow(ship);
-  if (clock) {
-    rect(10, 33, 138, 3, "#405178");
-    rect(77 + boss.y, 30, 5, 9, pink);
-    rect(77 + ship.y, 34, 5, 7, mint);
-    label("LANE", 154, 38);
-  }
-  const x = X(ship),
-    y = Y(ship);
-  if (options["Aim line"]) line(x, y, x, y + ship.z, mint);
-  if (options["Aim line"]) line(x, y, x + 230, y - 115, "#60ffcb55");
-  if (!options["Hit flashing"] || immune % 8 < 5) pilot(x, y, 40);
-  for (const b of bolts) line(X(b), Y(b), X(b) + 10, Y(b) - 5, mint, 2);
-  for (const s of shots) {
-    rect(X(s) - 4, Y(s) - 4, 8, 8, pink);
-    rect(X(s) - 2, Y(s) - 2, 4, 4, "white");
-  }
-  for (const s of sparks) rect(X(s), Y(s), 3, 3, "#ffbe59");
-  rect(0, 0, 384, 24, "#060b20ec");
-  label("HULL " + lives, 9, 16, mint);
-  label(String(score).padStart(6, "0"), 330, 16);
-  label(clock ? bossName() + " 0" + phase() : "FUEL", 80, 16);
-  rect(145, 10, 145, 5, "#343653");
-  rect(
-    145,
-    10,
-    145 * (clock ? hp / maxHp : fuel / 100),
-    5,
-    clock || fuel < 25 ? pink : mint,
-  );
-  rect(0, 268, 384, 20, "#060b20ef");
-  label("ALT " + Math.round(ship.z), 9, 282, mint);
-  label(
-    clock
-      ? "CORE ALT " + Math.round(boss.z)
-      : frame >= distance - 300
-        ? bossName() + " INBOUND"
-        : second
-          ? "ION RIFT"
-          : "SECTOR " + (1 + Math.floor(frame / 1350)) + " / 3",
-    148,
-    282,
-  );
-  if (clock) label("SHIELD " + shield, 60, 282, mint);
-  label(
-    practice ? "TRAINING" : Math.floor((100 * scroll) / distance) + "%",
-    330,
-    282,
-  );
+  render(t, snapshot());
 }
 let last = 0,
   acc = 0;
@@ -705,5 +676,6 @@ Promise.all([sheet.decode(), map.decode()]).then(() => {
   mask.canvas.width = map.width;
   mask.canvas.height = map.height;
   mask.drawImage(map, 0, 0);
+  pixels = mask.getImageData(0, 0, map.width, map.height).data;
   requestAnimationFrame(loop);
 });

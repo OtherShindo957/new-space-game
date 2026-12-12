@@ -6,11 +6,26 @@ A TypeScript / Canvas 2D remake of INKBOX's Space Game for x64. The original til
 
 [Play on GitHub Pages](https://othershindo957.github.io/new-space-game/)
 
-Select Orbital Run or Ion Rift and launch, or practice the selected boss directly. Use A/D or left/right to strafe and W/S or up/down to change altitude. On touchscreens drag to steer. P or Escape pauses. Settings pauses flight while open. Disable auto-fire to shoot by holding Space, J or FIRE. Settings, skin and best score persist locally.
+Select a flight or jump straight to its final encounter with Boss practice. Practice does not award credits, achievements or high scores.
 
-Orbital Run features platforms separated by open space. Fly low to collect or shoot fuel tanks. Ion Rift sends paired fighters through a series of plasma rings. Both levels stop spawning waves five seconds before the boss. During normal flight, collisions, enemy hits and fuel depletion each cost one life.
+| Route | Midpoint | Boss | Hazards |
+| --- | --- | --- | --- |
+| Orbital Run | Scout | Warden | Turrets, fuel management and a marked beam lane |
+| Ion Rift | Siren | Manta | Paired fighters and fan volleys |
+| Asteroid Belt | Drill | Crusher | Breakable rocks and a charging boss |
+| Frozen Orbit | Shard | Frost | Ice crystals slow your ship, Frost fires alternating spreads |
 
-Match the boss lane and altitude. Strafe out of the Warden's beam warning. Manta alternates spread volleys and aimed shots. Each boss slows to 70% and then 43% speed at two-thirds and one-third health. Hits deal 50, 30 and 15 shield damage respectively. Losing all 100 shield points costs one life and restores the shield.
+Use A/D or left/right to strafe and W/S or up/down to change altitude. Drag to steer on touchscreens. Press P or Escape to pause. Turn off auto-fire in Settings to shoot by holding Space, J or FIRE. Classic disables light halos, trails, particles and layered skies. Enhanced enables them. Switch widescreen independently to choose 16:9 or 4:3.
+
+Match the altitude and lane of enemies and fly through pickups. R grants nine seconds of rapid fire, B blocks one hit and F refills fuel. Normal waves stop five seconds before encounters. Each boss loses a part at two-thirds and one-third health, slows down, and deals 50, 30 and then 15 shield damage. A lost life triggers a spin, explosion and protected re-entry.
+
+## Ship lab
+
+Earn one credit for a regular enemy, four for a miniboss, ten for a boss and three per achievement. Spend credits along three branches. Capacitor leads to Twin pulse, Plating leads to Reserve hull, and Economy leads to Magnet. Reserve hull applies on the next launch. Settings, skins, achievements, installed upgrades and credits persist locally in the same browser.
+
+## Engine
+
+The fixed-step simulation, input and audio are in src/main.ts. The renderer consumes a snapshot in src/render.ts. Effects, encounter patterns and progression live in src/effects.ts, src/encounters.ts and src/progression.ts respectively.
 
 ## Build and host
 

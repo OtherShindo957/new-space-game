@@ -166,15 +166,86 @@
           gap: 2%;
         }
       }
+
+      main.wide {
+        width: min(97vw, 145svh, 1440px);
+      }
+      main.wide h1 {
+        font-size: min(6vw, 10vh, 84px);
+      }
+      article {
+        padding: 4.5%;
+        gap: 2%;
+      }
+      h1 {
+        animation: float 4s ease-in-out infinite;
+      }
+      @keyframes float {
+        50% {
+          transform: translateY(-3px);
+        }
+      }
+      .branch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin: 7px 0;
+      }
+      .branch button {
+        font-size: 12px;
+        padding: 10px 4px;
+        line-height: 1.6;
+      }
+      button:disabled {
+        opacity: 0.66;
+        cursor: default;
+      }
+      #toast {
+        position: absolute;
+        right: 2%;
+        top: 12%;
+        background: #12213e;
+        color: #71ffe0;
+        padding: 9px;
+        pointer-events: none;
+      }
+      #lab {
+        color: #8affec;
+      }
+      @media (max-width: 580px) {
+        article button {
+          padding: 5px 8px;
+        }
+        #lab {
+          font-size: 10px;
+        }
+        #level {
+          padding: 3px;
+        }
+        header button {
+          padding: 5px 3px;
+        }
+        header {
+          gap: 2px;
+        }
+        main.wide article {
+          padding: 2%;
+          gap: 1%;
+        }
+        main.wide h1 {
+          font-size: 5vw;
+        }
+      }
     </style>
-    <script type="module" crossorigin src="./assets/index-ZDuvG6MC.js"></script>
+    <script type="module" crossorigin src="./assets/index-BhRFl9qc.js"></script>
   </head>
   <body>
     <main>
       <header>
         <b>◢◢ N S G</b><span id="best"></span>
         <nav>
-          <button id="settings">⚙ Settings</button
+          <button id="lab">Ship lab</button
+          ><button id="settings">⚙ Settings</button
           ><button id="pause">Pause</button>
         </nav>
       </header>
@@ -186,6 +257,8 @@
           <select id="level" aria-label="Level">
             <option>01 · Orbital Run / Warden</option>
             <option>02 · Ion Rift / Manta</option>
+            <option>03 · Asteroid Belt / Crusher</option>
+            <option>04 · Frozen Orbit / Frost</option>
           </select>
           <nav id="hangar">
             <button id="prev" aria-label="Previous skin">‹</button
@@ -197,6 +270,7 @@
             ><button id="practice">Boss practice</button>
           </nav>
         </article>
+        <span hidden id="toast"></span>
       </section>
       <footer>
         <button id="fire" hidden>FIRE</button
@@ -205,10 +279,17 @@
       </footer>
       <dialog>
         <nav><b>FLIGHT SETTINGS</b><button id="done">Done</button></nav>
+        <label
+          >Graphics<select id="preset">
+            <option>Enhanced</option>
+            <option>Classic</option>
+          </select></label
+        >
         <div id="options"></div>
         <p>Manual fire · Hold Space, J or FIRE.</p>
         <button id="reset">Restore defaults</button>
       </dialog>
+      <dialog id="pilot"></dialog>
     </main>
   </body>
 </html>
