@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>New Space Game • Starbreaker</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: radial-gradient(ellipse at 50% 25%, #172349, #060916 72%);
+        color: #eef7ff;
+        font: bold 13px monospace;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+      }
+      main {
+        width: min(96vw, 100svh, 960px);
+      }
+      header,
+      footer,
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      header {
+        margin: 10px 0;
+        letter-spacing: 2px;
+      }
+      b {
+        color: #63f9dd;
+      }
+      section {
+        position: relative;
+        border: 1px solid #344768;
+        box-shadow: 0 20px 80px #030416;
+      }
+      canvas {
+        width: 100%;
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      article {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        flex-direction: column;
+        padding: 6%;
+        background: linear-gradient(90deg, #060a1bf7, transparent 92%);
+        gap: 3%;
+        font-size: clamp(10px, 1.6vw, 15px);
+      }
+      [hidden] {
+        display: none;
+      }
+      h1 {
+        font:
+          italic 1000 min(8vw, 8vh, 80px)/0.9 Arial,
+          sans-serif;
+        letter-spacing: -0.06em;
+        margin: 0 0 2%;
+        text-shadow: 0 4px #4652bc;
+      }
+      button {
+        background: #142141;
+        border: 1px solid #445679;
+        color: white;
+        font: bold inherit;
+        font-family: monospace;
+        font-weight: bold;
+        padding: 0.8em 1.1em;
+        cursor: pointer;
+        border-radius: 5px;
+        font-size: inherit;
+      }
+      button:hover,
+      button:focus-visible {
+        border-color: white;
+        color: #83faff;
+      }
+      #launch {
+        background: #69ffdf;
+        color: #07142a;
+        border-color: #69ffdf;
+      }
+      footer {
+        margin-top: 15px;
+        color: #a6b7d8;
+        font-size: clamp(10px, 1.6vw, 14px);
+      }
+      #skin {
+        min-width: 9em;
+        text-align: center;
+      }
+      header button {
+        padding: 6px;
+      }
+      small {
+        letter-spacing: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <b>◢◢ N S G</b><span id="best"></span>
+        <nav>
+          <button id="sound">Sound on</button><button id="pause">Pause</button>
+        </nav>
+      </header>
+      <section>
+        <canvas width="384" height="288"></canvas>
+        <article>
+          <b id="tag">01 / ORBITAL ARCADE</b>
+          <h1>NEW SPACE<br />GAME</h1>
+          <nav id="hangar">
+            <button id="prev" aria-label="Previous skin">‹</button
+            ><span id="skin"></span
+            ><button id="next" aria-label="Next skin">›</button>
+          </nav>
+          <nav>
+            <button id="launch">Launch ▶</button
+            ><button id="practice">Boss practice</button>
+          </nav>
+        </article>
+      </section>
+      <footer>
+        <span>← → Strafe · ↑ ↓ Altitude · Auto-fire</span
+        ><span>Drag to fly · P Pause</span>
+      </footer>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
